@@ -21,22 +21,8 @@ struct SubscriptionView: View {
     ]
 
     var body: some View {
-        ZStack {
-            LinearGradient(
-                colors: [Color(hex: "060010"), Color(hex: "120025"), Color(hex: "060010")],
-                startPoint: .topLeading, endPoint: .bottomTrailing
-            )
-            .ignoresSafeArea()
-
-            // Ambient glow
-            Circle()
-                .fill(MOTTheme.gold.opacity(0.07))
-                .frame(width: 500, height: 500)
-                .offset(y: -180)
-                .blur(radius: 60)
-
-            ScrollView(showsIndicators: false) {
-                VStack(spacing: 0) {
+        ScrollView(showsIndicators: false) {
+            VStack(spacing: 0) {
                     Spacer().frame(height: 52)
 
                     // Hero
@@ -65,7 +51,7 @@ struct SubscriptionView: View {
                             tierCard(tier)
                         }
                     }
-                    .padding(.horizontal, 20)
+                    .padding(.horizontal, 24)
                     .padding(.bottom, 24)
 
                     // Feature list
@@ -73,7 +59,7 @@ struct SubscriptionView: View {
                         Text("What's included")
                             .font(.system(size: 14, weight: .bold))
                             .foregroundColor(MOTTheme.textSub)
-                            .padding(.horizontal, 20)
+                            .padding(.horizontal, 24)
 
                         VStack(spacing: 0) {
                             ForEach(features, id: \.text) { f in
@@ -88,7 +74,7 @@ struct SubscriptionView: View {
                                         .fixedSize(horizontal: false, vertical: true)
                                     Spacer()
                                 }
-                                .padding(.horizontal, 20)
+                                .padding(.horizontal, 24)
                                 .padding(.vertical, 10)
                                 if f.text != features.last?.text {
                                     Divider().background(Color.white.opacity(0.07)).padding(.leading, 56)
@@ -97,7 +83,7 @@ struct SubscriptionView: View {
                         }
                         .background(Color.white.opacity(0.04))
                         .cornerRadius(MOTTheme.radius)
-                        .padding(.horizontal, 20)
+                        .padding(.horizontal, 24)
                     }
                     .padding(.bottom, 24)
 
@@ -120,7 +106,7 @@ struct SubscriptionView: View {
                             .font(.system(size: 13, weight: .semibold))
                     }
                     .foregroundColor(MOTTheme.gold)
-                    .padding(.horizontal, 20)
+                    .padding(.horizontal, 24)
 
                     // Subscribe CTA
                     Button(action: subscribe) {
@@ -141,7 +127,7 @@ struct SubscriptionView: View {
                         .cornerRadius(MOTTheme.radius)
                     }
                     .disabled(isPurchasing || isRestoring)
-                    .padding(.horizontal, 20)
+                    .padding(.horizontal, 24)
 
                     // Restore
                     Button(action: restore) {
@@ -165,7 +151,21 @@ struct SubscriptionView: View {
                     Spacer().frame(height: 40)
                 }
             }
-        }
+        .frame(maxWidth: .infinity)
+        .background(
+            ZStack {
+                LinearGradient(
+                    colors: [Color(hex: "060010"), Color(hex: "120025"), Color(hex: "060010")],
+                    startPoint: .topLeading, endPoint: .bottomTrailing
+                )
+                Circle()
+                    .fill(MOTTheme.gold.opacity(0.07))
+                    .frame(width: 500, height: 500)
+                    .offset(y: -180)
+                    .blur(radius: 60)
+            }
+            .ignoresSafeArea()
+        )
         .onAppear {
             withAnimation(.spring(response: 0.6, dampingFraction: 0.8)) { appeared = true }
         }
@@ -239,7 +239,7 @@ struct SubscriptionView: View {
                 .font(.system(size: 10))
                 .foregroundColor(.gray.opacity(0.7))
                 .multilineTextAlignment(.center)
-                .padding(.horizontal, 24)
+                .padding(.horizontal, 28)
 
             HStack(spacing: 16) {
                 Text("Privacy Policy")

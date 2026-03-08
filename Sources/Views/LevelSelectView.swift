@@ -36,7 +36,7 @@ struct LevelSelectView: View {
 
                 ScrollView(showsIndicators: false) {
                     LazyVGrid(columns: columns, spacing: 12) {
-                        ForEach(1...gm.maxLevel, id: \.self) { level in
+                        ForEach(1...100, id: \.self) { level in
                             levelCell(level)
                         }
                     }
@@ -80,21 +80,28 @@ struct LevelSelectView: View {
     }
 
     private func levelCell(_ level: Int) -> some View {
+        let isUnlocked = level <= gm.maxLevel
         let isSelected = selected == level
-        let config = LevelConfig.make(level: level)
-        let isCurrent = level == gm.currentLevel
+        let isCurrent  = level == gm.currentLevel
 
         return Button(action: {
+            guard isUnlocked else { return }
             withAnimation(.spring(response: 0.25)) { selected = level }
         }) {
             VStack(spacing: 6) {
                 ZStack {
                     Circle()
-                        .fill(isSelected ? MOTTheme.gold.opacity(0.25) : Color.white.opacity(0.07))
+                        .fill(isSelected ? MOTTheme.gold.opacity(0.25) : Color.white.opacity(isUnlocked ? 0.07 : 0.03))
                         .frame(width: 52, height: 52)
-                    Text("\(level)")
-                        .font(.system(size: 20, weight: .black, design: .rounded))
-                        .foregroundColor(isSelected ? MOTTheme.gold : .white.opacity(0.8))
+                    if isUnlocked {
+                        Text("\(level)")
+                            .font(.system(size: 20, weight: .black, design: .rounded))
+                            .foregroundColor(isSelected ? MOTTheme.gold : .white.opacity(0.8))
+                    } else {
+                        Image(systemName: "lock.fill")
+                            .font(.system(size: 16))
+                            .foregroundColor(.white.opacity(0.2))
+                    }
                 }
                 if isCurrent {
                     Text("Current")
@@ -105,23 +112,30 @@ struct LevelSelectView: View {
                         .background(MOTTheme.gold)
                         .cornerRadius(4)
                 } else {
-                    Text("\(config.goldGoal)G")
+                    Text(isUnlocked ? "\(level)" : "")
                         .font(.system(size: 10))
-                        .foregroundColor(MOTTheme.textSub)
+                        .foregroundColor(.clear)
                 }
             }
             .padding(.vertical, 14)
             .frame(maxWidth: .infinity)
-            .background(isSelected ? MOTTheme.gold.opacity(0.12) : Color.white.opacity(0.05))
+            .background(
+                isSelected ? MOTTheme.gold.opacity(0.12)
+                : Color.white.opacity(isUnlocked ? 0.05 : 0.02)
+            )
             .cornerRadius(MOTTheme.radius)
             .overlay(
                 RoundedRectangle(cornerRadius: MOTTheme.radius)
-                    .stroke(isSelected ? MOTTheme.gold : Color.white.opacity(0.1),
-                            lineWidth: isSelected ? 1.5 : 1)
+                    .stroke(
+                        isSelected ? MOTTheme.gold : Color.white.opacity(isUnlocked ? 0.1 : 0.04),
+                        lineWidth: isSelected ? 1.5 : 1
+                    )
             )
             .scaleEffect(isSelected ? 1.04 : 1)
+            .opacity(isUnlocked ? 1 : 0.4)
         }
         .buttonStyle(.plain)
+        .disabled(!isUnlocked)
     }
 
     private func confirm(level: Int) {

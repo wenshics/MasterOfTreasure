@@ -85,8 +85,13 @@ class GameManager: ObservableObject {
     @Published var deathCount:    Int = 0
     @Published var weekauseCount: Int = 0
 
-    // Vanisher (time-limited, consumable)
-    @Published var vanisherActiveUntil: Date = .distantPast
+    // Tools — all time-limited (5 min per purchase)
+    @Published var toolExpiryDates: [String: Date] = [:]
+    // Vanisher legacy alias (kept for predator-check compatibility)
+    var vanisherActiveUntil: Date {
+        get { toolExpiryDates[ToolType.vanisher.id] ?? .distantPast }
+        set { toolExpiryDates[ToolType.vanisher.id] = newValue }
+    }
 
     // Level system
     @Published var currentLevel:      Int  = 1
@@ -97,15 +102,14 @@ class GameManager: ObservableObject {
     @Published var showLevelIntro:    Bool = true
     @Published var levelComplete:     Bool = false
 
+    // Tool UI
+    @Published var showTelescopeMap: Bool = false
+
     // MARK: - Input
     var joystickVector: CGVector = .zero
-    var turnVector:     CGVector = .zero
 
     // MARK: - Directional State
     @Published var playerAngle: Double = 0.0
-
-    // MARK: - Camera
-    @Published var cameraMode: CameraMode = .firstPerson
 
     // MARK: - Constants
     let mapSize   = CGSize(width: 2400, height: 2400)
@@ -157,6 +161,7 @@ class GameManager: ObservableObject {
         checkFeedingDay()
         movePlayer(dt: dt)
         updatePredators(dt: dt)
+        applyMagnet(dt: dt)
         checkChestCollisions()
         checkPredatorCollisions()
         checkFoodCollisions()
@@ -164,28 +169,20 @@ class GameManager: ObservableObject {
     }
 
     private func movePlayer(dt: Double) {
-        let speed = Double(player.speed)
+        let speedMult = isToolActive(.speedBoost) ? 2.0 : 1.0
+        let speed = Double(player.speed) * speedMult
         let dx: Double
         let dy: Double
 
-        if cameraMode == .thirdPerson {
-            // World-relative movement — joystick directly maps to map axes.
-            // Avatar auto-faces the direction of movement; no turn joystick needed.
-            let jdx = Double(joystickVector.dx)
-            let jdy = Double(joystickVector.dy)
-            if abs(jdx) > 0.05 || abs(jdy) > 0.05 {
-                playerAngle = atan2(-jdx, -jdy)
-            }
-            dx = jdx * speed * dt
-            dy = jdy * speed * dt
-        } else {
-            // First-person: angle-based movement steered by the turn joystick.
-            playerAngle -= Double(turnVector.dx) * 2.0 * dt
-            let forward = -Double(joystickVector.dy)
-            let strafe  =  Double(joystickVector.dx)
-            dx = (-sin(playerAngle) * forward + cos(playerAngle) * strafe) * speed * dt
-            dy = (-cos(playerAngle) * forward - sin(playerAngle) * strafe) * speed * dt
+        // World-relative movement — joystick directly maps to map axes.
+        // Avatar auto-faces the direction of movement.
+        let jdx = Double(joystickVector.dx)
+        let jdy = Double(joystickVector.dy)
+        if abs(jdx) > 0.05 || abs(jdy) > 0.05 {
+            playerAngle = atan2(-jdx, -jdy)
         }
+        dx = jdx * speed * dt
+        dy = jdy * speed * dt
 
         var newX = max(player.size / 2, min(mapSize.width  - player.size / 2, player.position.x + CGFloat(dx)))
         var newY = max(player.size / 2, min(mapSize.height - player.size / 2, player.position.y + CGFloat(dy)))
@@ -215,10 +212,39 @@ class GameManager: ObservableObject {
         predators.forEach { $0.update(dt: dt, playerPos: player.position, mapSize: mapSize) }
     }
 
+    // MARK: - Magnet
+    private func applyMagnet(dt: Double) {
+        guard isToolActive(.magnet) else { return }
+        let range: CGFloat   = 220
+        let speed: CGFloat   = 180
+        let hasMetal = isToolActive(.metalDetector)
+
+        for i in foodItems.indices {
+            let d = dist(player.position, foodItems[i].position)
+            guard d > 1 && d < range else { continue }
+            let dx = player.position.x - foodItems[i].position.x
+            let dy = player.position.y - foodItems[i].position.y
+            foodItems[i].position.x += CGFloat(dt) * speed * dx / d
+            foodItems[i].position.y += CGFloat(dt) * speed * dy / d
+        }
+
+        for i in chests.indices {
+            if chests[i].isHidden && !hasMetal { continue }
+            let d = dist(player.position, chests[i].position)
+            guard d > 1 && d < range else { continue }
+            let dx = player.position.x - chests[i].position.x
+            let dy = player.position.y - chests[i].position.y
+            chests[i].position.x += CGFloat(dt) * speed * dx / d
+            chests[i].position.y += CGFloat(dt) * speed * dy / d
+        }
+    }
+
     // MARK: - Chest Collisions
     private func checkChestCollisions() {
+        let hasMetal = isToolActive(.metalDetector)
         for i in chests.indices {
             guard !chests[i].isOpen else { continue }
+            if chests[i].isHidden && !hasMetal { continue }
             if dist(player.position, chests[i].position) < player.size / 2 + chests[i].size / 2 {
                 openChest(at: i)
                 return
@@ -272,13 +298,13 @@ class GameManager: ObservableObject {
             let healed = food.type.isHealthy && health < maxHealth
             if healed { health = min(maxHealth, health + 1) }
             let healStr = healed ? " +1 ❤️" : ""
-            toast("🥤 Drank \(food.type.label)!\(healStr) (\(min(todayDrinks, 1))/1 drinks today)", positive: true)
+            toast("🥤 Drank \(food.type.label)!\(healStr) (\(min(todayDrinks, 2))/2 drinks today)", positive: true)
         } else {
             todayEatables += 1
             let healed = food.type.isHealthy && health < maxHealth
             if healed { health = min(maxHealth, health + 1) }
             let healStr = healed ? " +1 ❤️" : ""
-            toast("🍽 Ate \(food.type.label)!\(healStr) (\(min(todayEatables, 3))/3 eatables today)", positive: true)
+            toast("🍽 Ate \(food.type.label)!\(healStr) (\(min(todayEatables, 20))/20 eatables today)", positive: true)
         }
         foodItems.remove(at: index)
         saveState()
@@ -435,8 +461,8 @@ class GameManager: ObservableObject {
     // MARK: - Feeding Day Check
     private func checkFeedingDay() {
         guard !Calendar.current.isDateInToday(feedingCheckDate) else { return }
-        let metDrink    = todayDrinks   >= 1
-        let metEatables = todayEatables >= 3
+        let metDrink    = todayDrinks   >= 2
+        let metEatables = todayEatables >= 20
         if metDrink && metEatables {
             starvationDays = 0
         } else {
@@ -453,21 +479,25 @@ class GameManager: ObservableObject {
     // MARK: - Shop
     func buyTool(_ tool: ToolType) -> Bool {
         guard gold >= ToolType.cost else { return false }
-        if tool == .vanisher {
-            gold -= ToolType.cost
-            // Extend or start fresh 5-minute window
-            let base = vanisherActiveUntil > Date() ? vanisherActiveUntil : Date()
-            vanisherActiveUntil = base.addingTimeInterval(5 * 60)
-            toast("Vanisher activated! 5 min of invisibility 👻", positive: true)
-            saveState()
-            return true
-        }
-        guard !ownedTools.contains(tool.id) else { return false }
         gold -= ToolType.cost
+        // Extend existing time if still active, otherwise start fresh
+        let base = (toolExpiryDates[tool.id] ?? .distantPast) > Date()
+                    ? toolExpiryDates[tool.id]! : Date()
+        toolExpiryDates[tool.id] = base.addingTimeInterval(5 * 60)
         ownedTools.insert(tool.id)
-        toast("\(tool.rawValue) unlocked! 🔧", positive: true)
+        toast("\(tool.rawValue) active for 5 min! 🔧", positive: true)
         saveState()
         return true
+    }
+
+    func isToolActive(_ tool: ToolType) -> Bool {
+        Date() < (toolExpiryDates[tool.id] ?? .distantPast)
+    }
+
+    func toolTimeRemaining(_ tool: ToolType) -> String? {
+        guard let expiry = toolExpiryDates[tool.id], expiry > Date() else { return nil }
+        let secs = Int(expiry.timeIntervalSinceNow)
+        return String(format: "%d:%02d", secs / 60, secs % 60)
     }
 
     func buyChest() -> Bool {
@@ -515,7 +545,7 @@ class GameManager: ObservableObject {
     }
 
     func purchaseLifePack(_ pack: LifePack) {
-        health = min(maxHealth, health + pack.lives)
+        health = health + pack.lives
         isLocked   = false
         isGameOver = false
         lockUntil  = nil
@@ -549,7 +579,7 @@ class GameManager: ObservableObject {
     }
 
     private func spawnObstacleSet(config: LevelConfig) {
-        for _ in 0..<35 { spawnObstacle() }
+        for _ in 0..<20 { spawnObstacle() }
         for _ in 0..<config.chestsPerLevel { spawnChest(level: currentLevel) }
     }
 
@@ -557,9 +587,11 @@ class GameManager: ObservableObject {
         obstacles.append(Obstacle(position: randomPos(avoid: player.position, minDist: 200)))
     }
 
-    func spawnChest(level: Int? = nil) {
+    func spawnChest(level: Int? = nil, forceHidden: Bool? = nil) {
+        let hidden = forceHidden ?? (Int.random(in: 0..<3) == 0)  // ~33% hidden
         chests.append(TreasureChest(position: randomPos(avoid: player.position, minDist: 150),
-                                    level: level ?? currentLevel))
+                                    level: level ?? currentLevel,
+                                    isHidden: hidden))
     }
 
     func spawnFood() {
@@ -606,7 +638,7 @@ class GameManager: ObservableObject {
     var chestCount: Int { chests.filter { !$0.isOpen }.count }
     var isVanished: Bool { Date() < vanisherActiveUntil }
     var playerTotalInBronze: Int { bronze + silver * 100 + gold * 10_000 }
-    var dailyFeedingMet: Bool { todayDrinks >= 1 && todayEatables >= 3 }
+    var dailyFeedingMet: Bool { todayDrinks >= 2 && todayEatables >= 20 }
 
     func formatNum(_ n: Int) -> String {
         if n >= 1_000_000_000 { return "\(n / 1_000_000_000)B" }
@@ -722,7 +754,7 @@ class GameManager: ObservableObject {
             lockReason:        lockUntil != nil ? lockReason.rawValue : nil,
             vanisherUntil:     vanisherActiveUntil > .distantPast ? vanisherActiveUntil : nil,
             feedingCheckDate:  feedingCheckDate,
-            cameraMode:        cameraMode.rawValue,
+            cameraMode:        CameraMode.thirdPerson.rawValue,
             updatedAt:         Date()
         )
     }
@@ -747,7 +779,6 @@ class GameManager: ObservableObject {
         if let raw = r.lockReason, let lr = LockReason(rawValue: raw) { lockReason = lr }
         vanisherActiveUntil = r.vanisherUntil ?? .distantPast
         feedingCheckDate    = r.feedingCheckDate
-        if let mode = CameraMode(rawValue: r.cameraMode) { cameraMode = mode }
         saveState()
         checkLock()
     }

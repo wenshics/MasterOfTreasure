@@ -185,6 +185,22 @@ final class SupabaseManager: ObservableObject {
         try await client.auth.signOut()
     }
 
+    // MARK: - Delete account
+    // Requires a Supabase SQL function — run this once in your Supabase SQL Editor:
+    // CREATE OR REPLACE FUNCTION delete_own_account()
+    // RETURNS void LANGUAGE plpgsql SECURITY DEFINER AS $$
+    // BEGIN DELETE FROM auth.users WHERE id = auth.uid(); END; $$;
+
+    func deleteAccount() async throws {
+        // Delete game state and profile rows
+        if let userId = await fetchUserId() {
+            try await client.from("game_states").delete().eq("user_id", value: userId).execute()
+            try await client.from("user_profiles").delete().eq("id", value: userId).execute()
+        }
+        // Delete the auth user via RPC (requires the SQL function above)
+        try await client.rpc("delete_own_account").execute()
+    }
+
     // MARK: - Deep-link handling
 
     /// Call from `.onOpenURL`. Detects password-recovery links and sets `isPasswordRecovery`.

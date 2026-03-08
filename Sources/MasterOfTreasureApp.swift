@@ -6,9 +6,8 @@ struct MasterOfTreasureApp: App {
     @StateObject private var skm      = StoreKitManager()
     @StateObject private var supabase = SupabaseManager()
 
-    @AppStorage("mot.loggedInUser") private var loggedInUser: String = ""
+    @State private var loggedInUser: String = ""
 
-    @State private var perspectiveChosen  = false
     @State private var instructionsSeen   = false
     @State private var levelSelected      = false
     @State private var isSessionLoading   = true
@@ -19,7 +18,7 @@ struct MasterOfTreasureApp: App {
         WindowGroup {
             Group {
                 if isSessionLoading {
-                    // Splash while we restore the Supabase session from keychain
+                    // Splash while checking subscription status
                     ZStack {
                         Color(hex: "070010").ignoresSafeArea()
                         VStack(spacing: 16) {
@@ -42,38 +41,33 @@ struct MasterOfTreasureApp: App {
                     }
                     .environmentObject(supabase)
 
-                } else if !perspectiveChosen {
-                    // Step 2 — Perspective picker (always shown on every login)
-                    PerspectivePickerView(username: loggedInUser) {
-                        perspectiveChosen = true
-                    }
-                    .environmentObject(gm)
-
                 } else if !instructionsSeen {
-                    // Step 3 — How to Play
+                    // Step 2 — How to Play (shown every login)
                     HowToPlayView(
                         onComplete: {
-                            UserDefaults.standard.set(true, forKey: "mot.instructionsSeen_\(loggedInUser)")
                             instructionsSeen = true
-                        },
-                        cameraMode: gm.cameraMode
+                        }
                     )
 
                 } else if !skm.hasActiveSubscription {
-                    // Step 4 — Subscription paywall
+                    // Step 3 — Subscription paywall
                     SubscriptionView(onSubscribed: {})
                         .environmentObject(skm)
 
                 } else if !levelSelected {
-                    // Step 5 — Level selection
+                    // Step 4 — Level selection
                     LevelSelectView {
                         levelSelected = true
                     }
                     .environmentObject(gm)
 
                 } else {
-                    // Step 6 — Game
-                    GameView()
+                    // Step 5 — Game
+                    GameView(onLogout: {
+                        loggedInUser     = ""
+                        levelSelected    = false
+                        instructionsSeen = false
+                    })
                         .environmentObject(gm)
                         .environmentObject(skm)
                         .environmentObject(supabase)
@@ -81,15 +75,6 @@ struct MasterOfTreasureApp: App {
             }
             .preferredColorScheme(.dark)
             .task {
-                // Restore Supabase session from keychain on app launch
-                if let user = await supabase.restoreSession() {
-                    loggedInUser      = user
-                    perspectiveChosen = false
-                    levelSelected     = false
-                    instructionsSeen  = UserDefaults.standard.bool(forKey: "mot.instructionsSeen_\(user)")
-                    loadUserSettings(user)
-                    await loadCloudGameState()
-                }
                 // Verify subscription status with StoreKit before dismissing
                 // the splash — ensures the paywall is never shown to active subscribers
                 await skm.checkSubscriptionStatus()
@@ -109,11 +94,9 @@ struct MasterOfTreasureApp: App {
     // MARK: - Login callback
 
     private func handleLogin(_ user: String) {
-        loadUserSettings(user)
-        loggedInUser      = user
-        perspectiveChosen = false   // always show perspective picker on every login
-        levelSelected     = false   // always show level select on every login
-        instructionsSeen  = UserDefaults.standard.bool(forKey: "mot.instructionsSeen_\(user)")
+        loggedInUser     = user
+        levelSelected    = false
+        instructionsSeen = false
         Task { await loadCloudGameState() }
     }
 
@@ -130,14 +113,5 @@ struct MasterOfTreasureApp: App {
         guard let userId = await supabase.fetchUserId() else { return }
         let record = await MainActor.run { gm.toCloudRecord(userId: userId) }
         await supabase.saveGameState(record)
-    }
-
-    // MARK: - Local settings
-
-    private func loadUserSettings(_ user: String) {
-        if let raw  = UserDefaults.standard.string(forKey: "mot.cameraMode_\(user)"),
-           let mode = CameraMode(rawValue: raw) {
-            gm.cameraMode = mode
-        }
     }
 }

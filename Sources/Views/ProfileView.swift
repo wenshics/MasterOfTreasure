@@ -2,11 +2,17 @@ import SwiftUI
 import StoreKit
 
 struct ProfileView: View {
-    @EnvironmentObject var gm:  GameManager
-    @EnvironmentObject var skm: StoreKitManager
+    @EnvironmentObject var gm:      GameManager
+    @EnvironmentObject var skm:     StoreKitManager
+    @EnvironmentObject var supabase: SupabaseManager
     @Environment(\.dismiss) private var dismiss
 
-    @AppStorage("mot.loggedInUser") private var loggedInUser: String = ""
+    var username: String = ""
+    var onLogout: () -> Void = {}
+
+    @State private var showDeleteConfirm = false
+    @State private var isDeleting        = false
+    @State private var deleteError: String? = nil
 
     var body: some View {
         NavigationStack {
@@ -17,6 +23,7 @@ struct ProfileView: View {
                         avatarHeader
                         statsCard
                         subscriptionCard
+                        dangerZoneCard
                         Spacer().frame(height: 20)
                     }
                     .padding(.horizontal, 20)
@@ -30,6 +37,12 @@ struct ProfileView: View {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button("Done") { dismiss() }.foregroundColor(MOTTheme.gold)
                 }
+            }
+            .alert("Delete Account?", isPresented: $showDeleteConfirm) {
+                Button("Delete", role: .destructive) { performDelete() }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("This will permanently delete your account and all game data. This cannot be undone.")
             }
         }
     }
@@ -45,7 +58,7 @@ struct ProfileView: View {
                 Text("🧭")
                     .font(.system(size: 40))
             }
-            Text(loggedInUser.capitalized)
+            Text(username.capitalized)
                 .font(.system(size: 22, weight: .black, design: .rounded))
                 .foregroundColor(.white)
             Text("Level \(gm.currentLevel) Explorer")
@@ -158,6 +171,69 @@ struct ProfileView: View {
     private func openSubscriptionSettings() {
         if let url = URL(string: "https://apps.apple.com/account/subscriptions") {
             UIApplication.shared.open(url)
+        }
+    }
+
+    // MARK: - Danger Zone Card
+
+    private var dangerZoneCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Danger Zone")
+                .font(.system(size: 13, weight: .bold))
+                .foregroundColor(MOTTheme.heartRed)
+
+            if let err = deleteError {
+                Text(err)
+                    .font(.system(size: 12))
+                    .foregroundColor(MOTTheme.heartRed)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Button(action: { showDeleteConfirm = true }) {
+                HStack(spacing: 10) {
+                    if isDeleting {
+                        ProgressView().progressViewStyle(.circular).tint(MOTTheme.heartRed).scaleEffect(0.8)
+                    } else {
+                        Image(systemName: "trash.fill").font(.system(size: 15))
+                    }
+                    Text(isDeleting ? "Deleting…" : "Delete Account")
+                        .font(.system(size: 15, weight: .semibold))
+                    Spacer()
+                }
+                .foregroundColor(MOTTheme.heartRed)
+            }
+            .disabled(isDeleting)
+
+            Text("Permanently deletes your account and all associated data.")
+                .font(.system(size: 11))
+                .foregroundColor(MOTTheme.textSub)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(16)
+        .background(MOTTheme.surface)
+        .cornerRadius(MOTTheme.radius)
+        .overlay(RoundedRectangle(cornerRadius: MOTTheme.radius).stroke(MOTTheme.heartRed.opacity(0.3), lineWidth: 1))
+    }
+
+    // MARK: - Delete Action
+
+    private func performDelete() {
+        isDeleting = true
+        deleteError = nil
+        Task {
+            do {
+                try await supabase.deleteAccount()
+                await MainActor.run {
+                    isDeleting = false
+                    dismiss()
+                    onLogout()
+                }
+            } catch {
+                await MainActor.run {
+                    isDeleting = false
+                    deleteError = "Failed to delete account: \(error.localizedDescription)"
+                }
+            }
         }
     }
 }

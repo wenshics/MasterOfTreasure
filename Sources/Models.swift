@@ -86,17 +86,19 @@ struct Obstacle: Identifiable {
 
 // MARK: - Treasure Chest
 struct TreasureChest: Identifiable {
-    let id       = UUID()
+    let id        = UUID()
     var position: CGPoint
-    let size:    CGFloat = 34
-    var isOpen:  Bool    = false
+    let size:     CGFloat = 34
+    var isOpen:   Bool    = false
+    var isHidden: Bool    = false   // only visible/openable with Metal Detector
 
     let bronze: Int
     let silver: Int
     let gold:   Int
 
-    init(position: CGPoint, level: Int = 1) {
+    init(position: CGPoint, level: Int = 1, isHidden: Bool = false) {
         self.position = position
+        self.isHidden = isHidden
         let mult      = max(1, level)
         self.bronze   = Int.random(in: 0...(400  * mult))
         self.silver   = Int.random(in: 0...(160  * mult))
@@ -114,6 +116,33 @@ struct LevelConfig {
     let predatorSpeed:  CGFloat
     let chestsPerLevel: Int   // how many obstacles hold hidden chests
     let bombCount:      Int
+
+    /// Ground color for the game map background, each level rotates through 20 biomes.
+    var backgroundColor: String {
+        let biomes = [
+            "2A6B18",  // sunny meadow
+            "3B7A4A",  // lush forest
+            "4A7C2F",  // bamboo grove
+            "6B5A1E",  // savanna plains
+            "8B6914",  // amber desert edge
+            "A0522D",  // red canyon
+            "1E4A6B",  // shallow ocean
+            "0D3B6E",  // deep sea
+            "0A2A4A",  // abyss trench
+            "4A1E6B",  // mystic twilight
+            "2D0B5A",  // void nebula
+            "6B1E1E",  // volcanic crater
+            "8B0000",  // lava fields
+            "3D0000",  // inferno depths
+            "1E5C5C",  // swampland
+            "1A3A2A",  // ancient jungle
+            "2E2E2E",  // stone cavern
+            "1A1A1A",  // dark underworld
+            "3D1A00",  // scorched wasteland
+            "0A1A3D",  // deep space
+        ]
+        return biomes[(level - 1) % biomes.count]
+    }
 
     static func make(level: Int) -> LevelConfig {
         LevelConfig(
@@ -183,7 +212,7 @@ enum ToolType: String, CaseIterable, Identifiable, Codable {
     case magnifyingGlass = "Magnifying Glass"
     case vanisher        = "Vanisher"
     case magnet          = "Magnet"
-    case xray            = "X-Ray"
+    case speedBoost      = "Speed Boost"
 
     var id: String { rawValue }
     static let cost: Int = 500   // Gold
@@ -195,17 +224,17 @@ enum ToolType: String, CaseIterable, Identifiable, Codable {
         case .magnifyingGlass: return "magnifyingglass"
         case .vanisher:        return "eye.slash.fill"
         case .magnet:          return "scope"
-        case .xray:            return "waveform.path.ecg"
+        case .speedBoost:      return "hare.fill"
         }
     }
     var description: String {
         switch self {
-        case .metalDetector:   return "Detects hidden chests nearby"
-        case .telescope:       return "See chests from far away"
-        case .magnifyingGlass: return "Preview chest before opening"
+        case .metalDetector:   return "Reveals hidden chests on the map"
+        case .telescope:       return "Opens a minimap of all chest locations"
+        case .magnifyingGlass: return "See chest contents before opening"
         case .vanisher:        return "Become invisible to predators"
-        case .magnet:          return "Auto-attract nearby loot"
-        case .xray:            return "See chest contents before opening"
+        case .magnet:          return "Pulls nearby food & chests toward you"
+        case .speedBoost:      return "Move 2× faster for 5 minutes"
         }
     }
 }
@@ -285,7 +314,6 @@ let allSubscriptionTiers: [SubscriptionTier] = [
 
 // MARK: - Camera Mode
 enum CameraMode: String, Codable {
-    case firstPerson = "firstPerson"
     case thirdPerson = "thirdPerson"
 }
 

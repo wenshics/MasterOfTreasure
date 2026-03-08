@@ -36,18 +36,7 @@ struct GameOverView: View {
     }
 
     var body: some View {
-        ZStack {
-            LinearGradient(colors: [Color(hex: "0D0010"), Color(hex: "1A0030"), Color(hex: "300010")],
-                           startPoint: .topLeading, endPoint: .bottomTrailing)
-                .ignoresSafeArea()
-
-            Circle()
-                .fill(MOTTheme.crimson.opacity(0.08))
-                .frame(width: 400, height: 400)
-                .scaleEffect(pulse ? 1.1 : 0.9)
-                .animation(.easeInOut(duration: 2).repeatForever(autoreverses: true), value: pulse)
-
-            ScrollView(showsIndicators: false) {
+        ScrollView(showsIndicators: false) {
                 VStack(spacing: 20) {
                     Spacer().frame(height: 20)
 
@@ -71,14 +60,6 @@ struct GameOverView: View {
                             .foregroundColor(.gray)
                             .multilineTextAlignment(.center)
                             .padding(.horizontal, 32)
-                    }
-
-                    // Penalty tracker
-                    if gm.lockReason == .weekause || gm.lockReason == .health {
-                        HStack(spacing: 24) {
-                            penaltyChip(label: "Deaths",    value: "\(gm.deathCount)/10",    color: MOTTheme.heartRed)
-                            penaltyChip(label: "Weekauses", value: "\(gm.weekauseCount)/30", color: Color(hex: "F97316"))
-                        }
                     }
 
                     // Countdown
@@ -122,21 +103,6 @@ struct GameOverView: View {
                     // ── Buy Lives ──
                     livesSection
 
-                    // TESTING: instant restart
-                    Button(action: { gm.restartGame() }) {
-                        HStack(spacing: 8) {
-                            Image(systemName: "arrow.clockwise")
-                            Text("Restart (Test)")
-                                .font(.system(size: 15, weight: .bold))
-                                .foregroundColor(.white)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
-                        .background(Color.red.opacity(0.7))
-                        .cornerRadius(MOTTheme.radius)
-                    }
-                    .padding(.horizontal, 24)
-
                     Button(action: { showStore = true }) {
                         HStack(spacing: 8) {
                             Text("🥇")
@@ -153,8 +119,20 @@ struct GameOverView: View {
 
                     Spacer().frame(height: 40)
                 }
-            }
         }
+        .frame(maxWidth: .infinity)
+        .background(
+            ZStack {
+                LinearGradient(colors: [Color(hex: "0D0010"), Color(hex: "1A0030"), Color(hex: "300010")],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+                Circle()
+                    .fill(MOTTheme.crimson.opacity(0.08))
+                    .frame(width: 400, height: 400)
+                    .scaleEffect(pulse ? 1.1 : 0.9)
+                    .animation(.easeInOut(duration: 2).repeatForever(autoreverses: true), value: pulse)
+            }
+            .ignoresSafeArea()
+        )
         .onAppear {
             pulse = true
             updateCountdown()

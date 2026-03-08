@@ -1,5 +1,4 @@
 import SwiftUI
-import SceneKit
 
 // MARK: - Game View
 
@@ -7,6 +6,7 @@ struct GameView: View {
     @EnvironmentObject var gm:       GameManager
     @EnvironmentObject var skm:      StoreKitManager
     @EnvironmentObject var supabase: SupabaseManager
+    var onLogout: () -> Void = {}
     @State private var previousDate  = Date()
     @State private var showShop      = false
     @State private var showStore     = false
@@ -29,19 +29,13 @@ struct GameView: View {
             } else {
                 // ── Running game ──
                 TimelineView(.animation) { timeline in
-                    Group {
-                        if gm.cameraMode == .firstPerson {
-                            SceneKitView()
-                        } else {
-                            TopDownGameView()
+                    TopDownGameView()
+                        .ignoresSafeArea()
+                        .onChange(of: timeline.date) { date in
+                            let dt = date.timeIntervalSince(previousDate)
+                            previousDate = date
+                            gm.update(dt: min(dt, 0.05))
                         }
-                    }
-                    .ignoresSafeArea()
-                    .onChange(of: timeline.date) { date in
-                        let dt = date.timeIntervalSince(previousDate)
-                        previousDate = date
-                        gm.update(dt: min(dt, 0.05))
-                    }
                 }
 
                 VStack {
@@ -49,24 +43,31 @@ struct GameView: View {
                     Spacer()
                     toastStack
                     HStack {
-                        JoystickView(mode: .movement)
+                        JoystickView()
                         Spacer()
                         menuButton
                         Spacer()
-                        if gm.cameraMode == .firstPerson {
-                            JoystickView(mode: .turning)
+                        // Telescope button (only shown while active)
+                        if gm.isToolActive(.telescope) {
+                            Button(action: { gm.showTelescopeMap.toggle() }) {
+                                Image(systemName: "binoculars.fill")
+                                    .font(.system(size: 22))
+                                    .foregroundColor(gm.showTelescopeMap ? MOTTheme.gold : .white)
+                                    .frame(width: 54, height: 54)
+                                    .background(Color.white.opacity(gm.showTelescopeMap ? 0.2 : 0.1))
+                                    .clipShape(Circle())
+                            }
                         } else {
-                            // Third-person uses world-relative movement — no turn joystick needed
-                            Color.clear.frame(width: 120, height: 120)
+                            Color.clear.frame(width: 54, height: 54)
                         }
                     }
                     .padding(.horizontal, 20)
                     .padding(.bottom, 8)
                 }
 
-                if gm.cameraMode == .firstPerson { predatorRadar }
-
                 if gm.levelComplete { levelCompleteOverlay }
+
+                if gm.showTelescopeMap { telescopeMapOverlay }
 
                 if showMenu {
                     menuOverlay
@@ -80,7 +81,13 @@ struct GameView: View {
         .sheet(isPresented: $showAvatar)    { AvatarCreatorView().environmentObject(gm) }
         .sheet(isPresented: $showFeeding)   { FeedingView().environmentObject(gm) }
         .sheet(isPresented: $showHowToPlay) { HowToPlayView() }
-        .sheet(isPresented: $showProfile)   { ProfileView().environmentObject(gm).environmentObject(skm) }
+        .sheet(isPresented: $showProfile)   { ProfileView(username: loggedInUser, onLogout: onLogout).environmentObject(gm).environmentObject(skm).environmentObject(supabase) }
+        .onChange(of: showShop)      { if !showShop      { gm.isPaused = false } }
+        .onChange(of: showStore)     { if !showStore     { gm.isPaused = false } }
+        .onChange(of: showAvatar)    { if !showAvatar    { gm.isPaused = false } }
+        .onChange(of: showFeeding)   { if !showFeeding   { gm.isPaused = false } }
+        .onChange(of: showHowToPlay) { if !showHowToPlay { gm.isPaused = false } }
+        .onChange(of: showProfile)   { if !showProfile   { gm.isPaused = false } }
     }
 
     // MARK: - Level Complete Overlay
@@ -218,27 +225,29 @@ struct GameView: View {
 
                     Divider().background(Color.white.opacity(0.1)).padding(.horizontal, 16)
 
-                    menuRow(icon: "play.fill",     label: "Resume",     color: MOTTheme.gold) {
-                        showMenu = false; gm.isPaused = false
-                    }
-                    menuRow(icon: "pause.fill",    label: "Pause Game", color: Color(hex: "94A3B8")) {
-                        showMenu = false
-                        // game stays paused — pause overlay will appear
+                    if gm.isPaused {
+                        menuRow(icon: "play.fill", label: "Resume", color: MOTTheme.gold) {
+                            showMenu = false; gm.isPaused = false
+                        }
+                    } else {
+                        menuRow(icon: "pause.fill", label: "Pause Game", color: Color(hex: "94A3B8")) {
+                            showMenu = false
+                        }
                     }
                     menuRow(icon: "cart.fill",     label: "Shop",       color: MOTTheme.gold) {
-                        showMenu = false; gm.isPaused = false; showShop = true
+                        showMenu = false; showShop = true
                     }
                     menuRow(icon: "fork.knife",    label: "Feeding",    color: Color(hex: "34D399")) {
-                        showMenu = false; gm.isPaused = false; showFeeding = true
+                        showMenu = false; showFeeding = true
                     }
                     menuRow(icon: "person.fill",   label: "Avatar",     color: Color(hex: "8B5CF6")) {
-                        showMenu = false; gm.isPaused = false; showAvatar = true
+                        showMenu = false; showAvatar = true
                     }
                     menuRow(icon: "dollarsign.circle.fill", label: "Gold Store", color: Color(hex: "F59E0B")) {
-                        showMenu = false; gm.isPaused = false; showStore = true
+                        showMenu = false; showStore = true
                     }
                     menuRow(icon: "questionmark.circle.fill", label: "How to Play", color: Color(hex: "60A5FA")) {
-                        showMenu = false; gm.isPaused = false; showHowToPlay = true
+                        showMenu = false; showHowToPlay = true
                     }
                     menuRow(icon: "person.crop.circle", label: "Profile", color: Color(hex: "60A5FA")) {
                         showMenu = false; showProfile = true
@@ -250,13 +259,12 @@ struct GameView: View {
                             label: "Log Out", color: Color(hex: "F87171")) {
                         showMenu = false
                         Task {
-                            // Sync game state before signing out
                             if let userId = await supabase.fetchUserId() {
                                 let record = await MainActor.run { gm.toCloudRecord(userId: userId) }
                                 await supabase.saveGameState(record)
                             }
                             try? await supabase.signOut()
-                            await MainActor.run { loggedInUser = "" }
+                            await MainActor.run { onLogout() }
                         }
                     }
 
@@ -291,43 +299,62 @@ struct GameView: View {
         .buttonStyle(.plain)
     }
 
-    // MARK: - Predator Radar
-    private var predatorRadar: some View {
-        GeometryReader { geo in
-            let center = CGPoint(x: geo.size.width / 2, y: geo.size.height / 2)
-            let radarR: CGFloat = 130
-            let angle = gm.playerAngle
 
-            ForEach(gm.predators) { predator in
-                let dx = Double(predator.position.x - gm.player.position.x)
-                let dy = Double(predator.position.y - gm.player.position.y)
-                let dist = sqrt(dx * dx + dy * dy)
+    // MARK: - Telescope Minimap
+    private var telescopeMapOverlay: some View {
+        let mapW: CGFloat = 2400
+        let mapH: CGFloat = 2400
+        let displaySize: CGFloat = 300
 
-                let dotRight   =  dx * cos(angle) - dy * sin(angle)
-                let dotForward = -dx * sin(angle) - dy * cos(angle)
+        return ZStack {
+            Color.black.opacity(0.55).ignoresSafeArea()
+                .onTapGesture { gm.showTelescopeMap = false }
 
-                let len = sqrt(dotRight * dotRight + dotForward * dotForward)
-                let nx = len > 0 ? dotRight   / len : 0
-                let ny = len > 0 ? dotForward / len : 0
+            VStack(spacing: 12) {
+                Text("🔭 Treasure Map")
+                    .font(.system(size: 17, weight: .bold, design: .rounded))
+                    .foregroundColor(.white)
 
-                let arrowX = center.x + CGFloat(nx) * radarR
-                let arrowY = center.y - CGFloat(ny) * radarR
+                ZStack {
+                    // Map background
+                    RoundedRectangle(cornerRadius: 12)
+                        .fill(Color(hex: "0D1B2A"))
+                        .frame(width: displaySize, height: displaySize)
+                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(MOTTheme.gold.opacity(0.4), lineWidth: 1.5))
 
-                let color: Color = dist < 200 ? .red : dist < 350 ? .orange : .yellow
-                let opacity = dist < 350 ? 1.0 : 0.55
-                let screenDeg = atan2(dotRight, dotForward) * 180 / .pi
+                    // Chests
+                    let hasMetal = gm.isToolActive(.metalDetector)
+                    ForEach(gm.chests) { chest in
+                        if !chest.isHidden || hasMetal {
+                            let px = chest.position.x / mapW * displaySize
+                            let py = chest.position.y / mapH * displaySize
+                            Text(chest.isHidden ? "🔍" : "📦")
+                                .font(.system(size: 10))
+                                .position(x: px, y: py)
+                        }
+                    }
 
-                Image(systemName: "arrowtriangle.up.fill")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundColor(color)
-                    .opacity(opacity)
-                    .rotationEffect(.degrees(screenDeg))
-                    .position(x: arrowX, y: arrowY)
-                    .shadow(color: color.opacity(0.8), radius: 4)
+                    // Player dot
+                    let ppx = gm.player.position.x / mapW * displaySize
+                    let ppy = gm.player.position.y / mapH * displaySize
+                    Circle()
+                        .fill(MOTTheme.gold)
+                        .frame(width: 8, height: 8)
+                        .position(x: ppx, y: ppy)
+                }
+                .frame(width: displaySize, height: displaySize)
+                .clipped()
+
+                Text("Tap anywhere to close")
+                    .font(.system(size: 12))
+                    .foregroundColor(.gray)
             }
+            .padding(20)
+            .background(Color(hex: "12141E").opacity(0.95))
+            .cornerRadius(20)
+            .padding(.horizontal, 40)
         }
-        .allowsHitTesting(false)
-        .ignoresSafeArea()
+        .transition(.opacity)
     }
 
     // MARK: - Toasts
@@ -359,8 +386,9 @@ struct TopDownGameView: View {
             let center = CGPoint(x: geo.size.width / 2, y: geo.size.height / 2)
             let origin = gm.player.position
 
+            let bgColor = LevelConfig.make(level: gm.currentLevel).backgroundColor
             ZStack {
-                Color(hex: "2A6B18").ignoresSafeArea()
+                Color(hex: bgColor).ignoresSafeArea()
 
                 Canvas { ctx, size in
                     let grid: CGFloat = 100
@@ -386,46 +414,62 @@ struct TopDownGameView: View {
                     .frame(width: gm.mapSize.width, height: gm.mapSize.height)
                     .position(x: tl.x + gm.mapSize.width / 2, y: tl.y + gm.mapSize.height / 2)
 
-                // Obstacles — gray rocks
+                // Obstacles — trees 🌲
                 ForEach(gm.obstacles) { obs in
-                    ZStack {
-                        Circle()
-                            .fill(Color(hex: "6B7280").opacity(0.95))
-                            .frame(width: obs.size, height: obs.size)
-                        Circle()
-                            .fill(Color(hex: "9CA3AF").opacity(0.35))
-                            .frame(width: obs.size * 0.5, height: obs.size * 0.5)
-                            .offset(x: -obs.size * 0.1, y: -obs.size * 0.12)
-                    }
-                    .position(sp(obs.position, origin: origin, center: center))
+                    Text("🌲")
+                        .font(.system(size: obs.size * 1.6))
+                        .position(sp(obs.position, origin: origin, center: center))
                 }
 
                 // Treasure chests
+                let hasMetal   = gm.isToolActive(.metalDetector)
+                let hasMagnify = gm.isToolActive(.magnifyingGlass)
                 ForEach(gm.chests) { chest in
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 4)
-                            .fill(Color(hex: "92400E"))
-                            .frame(width: chest.size, height: chest.size * 0.75)
-                        RoundedRectangle(cornerRadius: 2)
-                            .fill(Color(hex: "FCD34D").opacity(0.6))
-                            .frame(width: chest.size * 0.6, height: 3)
-                        Text("📦")
-                            .font(.system(size: chest.size * 0.55))
+                    if !chest.isHidden || hasMetal {
+                        let cs = chest.size * 1.6
+                        let cdx = gm.player.position.x - chest.position.x
+                        let cdy = gm.player.position.y - chest.position.y
+                        let nearbyForMagnify = hasMagnify &&
+                            sqrt(cdx*cdx + cdy*cdy) < 120
+                        VStack(spacing: 2) {
+                            if nearbyForMagnify {
+                                HStack(spacing: 3) {
+                                    if chest.gold   > 0 { Text("🥇\(gm.formatNum(chest.gold))").font(.system(size: 10)) }
+                                    if chest.silver > 0 { Text("🥈\(gm.formatNum(chest.silver))").font(.system(size: 10)) }
+                                    if chest.bronze > 0 { Text("🥉\(gm.formatNum(chest.bronze))").font(.system(size: 10)) }
+                                }
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 3)
+                                .background(Color.black.opacity(0.75))
+                                .cornerRadius(5)
+                            }
+                            ZStack {
+                                RoundedRectangle(cornerRadius: 5)
+                                    .fill(chest.isHidden ? Color(hex: "1E3A5F") : Color(hex: "92400E"))
+                                    .frame(width: cs, height: cs * 0.75)
+                                RoundedRectangle(cornerRadius: 2)
+                                    .fill((chest.isHidden ? Color.cyan : Color(hex: "FCD34D")).opacity(0.6))
+                                    .frame(width: cs * 0.6, height: 3)
+                                Text("📦")
+                                    .font(.system(size: cs * 0.55))
+                                    .opacity(chest.isHidden ? 0.5 : 1.0)
+                            }
+                        }
+                        .position(sp(chest.position, origin: origin, center: center))
                     }
-                    .position(sp(chest.position, origin: origin, center: center))
                 }
 
                 // Food
                 ForEach(gm.foodItems) { food in
                     Text(food.type.emoji)
-                        .font(.system(size: 24))
+                        .font(.system(size: 38))
                         .position(sp(food.position, origin: origin, center: center))
                 }
 
                 // Bombs
                 ForEach(gm.bombs) { bomb in
                     Text("💣")
-                        .font(.system(size: 22))
+                        .font(.system(size: 35))
                         .position(sp(bomb.position, origin: origin, center: center))
                 }
 
@@ -434,8 +478,8 @@ struct TopDownGameView: View {
                     ZStack {
                         Circle()
                             .fill(MOTTheme.predatorRed)
-                            .frame(width: 32, height: 32)
-                        Text("👹").font(.system(size: 16))
+                            .frame(width: 51, height: 51)
+                        Text("👹").font(.system(size: 26))
                     }
                     .position(sp(predator.position, origin: origin, center: center))
                 }
@@ -445,34 +489,34 @@ struct TopDownGameView: View {
                     // Body (shirt/torso color)
                     Circle()
                         .fill(Color(hex: gm.player.avatar.bodyColor))
-                        .frame(width: 34, height: 34)
+                        .frame(width: 54, height: 54)
                         .shadow(color: .black.opacity(0.35), radius: 3, x: 1, y: 2)
 
                     // Head (skin tone)
                     Circle()
                         .fill(Color(hex: gm.player.avatar.skinTone))
-                        .frame(width: 17, height: 17)
+                        .frame(width: 27, height: 27)
 
                     // Hair (shown as a cap arc above the head)
                     if gm.player.avatar.hairStyle != .bald {
                         Capsule()
                             .fill(Color(hex: gm.player.avatar.hairColor))
-                            .frame(width: 15, height: 9)
-                            .offset(y: -5)
+                            .frame(width: 24, height: 14)
+                            .offset(y: -8)
                     }
 
                     // Accessory emoji
                     if gm.player.avatar.accessory != .none {
                         Text(gm.player.avatar.accessory.emoji)
-                            .font(.system(size: 11))
-                            .offset(y: -3)
+                            .font(.system(size: 18))
+                            .offset(y: -5)
                     }
 
                     // Forward direction indicator
                     Image(systemName: "arrowtriangle.up.fill")
-                        .font(.system(size: 8, weight: .black))
+                        .font(.system(size: 13, weight: .black))
                         .foregroundColor(.white.opacity(0.85))
-                        .offset(y: -21)
+                        .offset(y: -34)
                 }
                 .rotationEffect(.degrees(-gm.playerAngle * 180 / .pi))
                 .position(center)
@@ -486,8 +530,8 @@ struct TopDownGameView: View {
     }
 }
 
-// MARK: - SceneKit UIViewRepresentable
-
+/* SceneKit / first-person view removed */
+/*
 struct SceneKitView: UIViewRepresentable {
     @EnvironmentObject var gm: GameManager
 
@@ -889,3 +933,4 @@ class SceneCoordinator: NSObject {
         return img
     }
 }
+*/

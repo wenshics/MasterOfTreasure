@@ -7,21 +7,7 @@ struct LevelIntroView: View {
     private var config: LevelConfig { LevelConfig.make(level: gm.currentLevel) }
 
     var body: some View {
-        ZStack {
-            LinearGradient(
-                colors: [Color(hex: "060010"), Color(hex: "0D0025"), Color(hex: "100010")],
-                startPoint: .topLeading, endPoint: .bottomTrailing
-            )
-            .ignoresSafeArea()
-
-            // Ambient glow
-            Circle()
-                .fill(MOTTheme.gold.opacity(0.06))
-                .frame(width: 500, height: 500)
-                .offset(y: -200)
-                .blur(radius: 80)
-
-            ScrollView(showsIndicators: false) {
+        ScrollView(showsIndicators: false) {
                 VStack(spacing: 28) {
                     Spacer().frame(height: 48)
 
@@ -128,8 +114,22 @@ struct LevelIntroView: View {
 
                     Spacer().frame(height: 40)
                 }
-            }
         }
+        .frame(maxWidth: .infinity)
+        .background(
+            ZStack {
+                LinearGradient(
+                    colors: [Color(hex: "060010"), Color(hex: "0D0025"), Color(hex: "100010")],
+                    startPoint: .topLeading, endPoint: .bottomTrailing
+                )
+                Circle()
+                    .fill(MOTTheme.gold.opacity(0.06))
+                    .frame(width: 500, height: 500)
+                    .offset(y: -200)
+                    .blur(radius: 80)
+            }
+            .ignoresSafeArea()
+        )
         .onAppear { withAnimation { appeared = true } }
     }
 

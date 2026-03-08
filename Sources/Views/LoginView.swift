@@ -19,114 +19,107 @@ struct LoginView: View {
     @State private var showConfirm        = false
 
     var body: some View {
-        ZStack {
+        VStack(spacing: 0) {
+            Spacer()
+
+            // Logo
+            VStack(spacing: 12) {
+                Text("🗺")
+                    .font(.system(size: 72))
+                Text("Master of Treasure")
+                    .font(.system(size: 26, weight: .black, design: .rounded))
+                    .foregroundColor(.white)
+                Text(mode == .signIn
+                     ? "Sign in to continue your adventure"
+                     : "Create an account to start playing")
+                    .font(.system(size: 14))
+                    .foregroundColor(MOTTheme.textSub)
+                    .multilineTextAlignment(.center)
+            }
+            .padding(.bottom, 36)
+
+            // Mode toggle
+            HStack(spacing: 0) {
+                modeTab("Sign In", active: mode == .signIn) { mode = .signIn; error = "" }
+                modeTab("Sign Up", active: mode == .signUp) { mode = .signUp; error = "" }
+            }
+            .background(Color.white.opacity(0.06))
+            .cornerRadius(MOTTheme.radius)
+            .padding(.horizontal, 32)
+            .padding(.bottom, 20)
+
+            // Fields
+            VStack(spacing: 12) {
+                if mode == .signIn {
+                    inputField(icon: "person.fill", placeholder: "Username or Email", text: $username)
+                } else {
+                    inputField(icon: "person.fill",   placeholder: "Username", text: $username)
+                    inputField(icon: "envelope.fill", placeholder: "Email",    text: $email)
+                }
+                inputField(icon: "lock.fill", placeholder: "Password", text: $password, secure: true, showText: $showPassword)
+                if mode == .signUp {
+                    inputField(icon: "lock.fill", placeholder: "Confirm Password", text: $confirm, secure: true, showText: $showConfirm)
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                }
+            }
+            .padding(.horizontal, 32)
+            .animation(.spring(response: 0.3), value: mode == .signUp)
+
+            // Error
+            if !error.isEmpty {
+                Text(error)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(MOTTheme.heartRed)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 32)
+                    .padding(.top, 10)
+                    .transition(.opacity)
+            }
+
+            // Forgot password (sign-in only)
+            if mode == .signIn {
+                Button(action: { showReset = true }) {
+                    Text("Forgot Password?")
+                        .font(.system(size: 13))
+                        .foregroundColor(MOTTheme.textSub)
+                        .underline()
+                }
+                .padding(.top, 8)
+            }
+
+            // CTA
+            Button(action: submit) {
+                if supabase.isLoading {
+                    ProgressView()
+                        .progressViewStyle(CircularProgressViewStyle(tint: .black))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 15)
+                        .background(MOTTheme.gold)
+                        .cornerRadius(MOTTheme.radius)
+                } else {
+                    Text(mode == .signIn ? "Sign In" : "Create Account")
+                        .font(.system(size: 16, weight: .bold, design: .rounded))
+                        .foregroundColor(.black)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 15)
+                        .background(MOTTheme.gold)
+                        .cornerRadius(MOTTheme.radius)
+                }
+            }
+            .disabled(supabase.isLoading)
+            .padding(.horizontal, 32)
+            .padding(.top, 20)
+
+            Spacer()
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(
             LinearGradient(
                 colors: [Color(hex: "070010"), Color(hex: "150028"), Color(hex: "070010")],
                 startPoint: .topLeading, endPoint: .bottomTrailing
             )
             .ignoresSafeArea()
-
-            Circle()
-                .fill(MOTTheme.gold.opacity(0.06))
-                .frame(width: 500, height: 500)
-                .offset(y: -100)
-
-            ScrollView {
-                VStack(spacing: 0) {
-                    Spacer().frame(height: 80)
-
-                    // Logo
-                    VStack(spacing: 12) {
-                        Text("🗺")
-                            .font(.system(size: 72))
-                        Text("Master of Treasure")
-                            .font(.system(size: 26, weight: .black, design: .rounded))
-                            .foregroundColor(.white)
-                        Text(mode == .signIn
-                             ? "Sign in to continue your adventure"
-                             : "Create an account to start playing")
-                            .font(.system(size: 14))
-                            .foregroundColor(MOTTheme.textSub)
-                            .multilineTextAlignment(.center)
-                    }
-                    .padding(.bottom, 36)
-
-                    // Mode toggle
-                    HStack(spacing: 0) {
-                        modeTab("Sign In", active: mode == .signIn) { mode = .signIn; error = "" }
-                        modeTab("Sign Up", active: mode == .signUp) { mode = .signUp; error = "" }
-                    }
-                    .background(Color.white.opacity(0.06))
-                    .cornerRadius(MOTTheme.radius)
-                    .padding(.horizontal, 32)
-                    .padding(.bottom, 20)
-
-                    // Fields
-                    VStack(spacing: 12) {
-                        if mode == .signIn {
-                            inputField(icon: "person.fill", placeholder: "Username or Email", text: $username)
-                        } else {
-                            inputField(icon: "person.fill",   placeholder: "Username", text: $username)
-                            inputField(icon: "envelope.fill", placeholder: "Email",    text: $email)
-                        }
-                        inputField(icon: "lock.fill", placeholder: "Password", text: $password, secure: true, showText: $showPassword)
-                        if mode == .signUp {
-                            inputField(icon: "lock.fill", placeholder: "Confirm Password", text: $confirm, secure: true, showText: $showConfirm)
-                                .transition(.move(edge: .top).combined(with: .opacity))
-                        }
-                    }
-                    .padding(.horizontal, 32)
-                    .animation(.spring(response: 0.3), value: mode == .signUp)
-
-                    // Error
-                    if !error.isEmpty {
-                        Text(error)
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundColor(MOTTheme.heartRed)
-                            .multilineTextAlignment(.center)
-                            .padding(.horizontal, 32)
-                            .padding(.top, 10)
-                            .transition(.opacity)
-                    }
-
-                    // Forgot password (sign-in only)
-                    if mode == .signIn {
-                        Button(action: { showReset = true }) {
-                            Text("Forgot Password?")
-                                .font(.system(size: 13))
-                                .foregroundColor(MOTTheme.textSub)
-                                .underline()
-                        }
-                        .padding(.top, 8)
-                    }
-
-                    // CTA
-                    Button(action: submit) {
-                        if supabase.isLoading {
-                            ProgressView()
-                                .progressViewStyle(CircularProgressViewStyle(tint: .black))
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 15)
-                                .background(MOTTheme.gold)
-                                .cornerRadius(MOTTheme.radius)
-                        } else {
-                            Text(mode == .signIn ? "Sign In" : "Create Account")
-                                .font(.system(size: 16, weight: .bold, design: .rounded))
-                                .foregroundColor(.black)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 15)
-                                .background(MOTTheme.gold)
-                                .cornerRadius(MOTTheme.radius)
-                        }
-                    }
-                    .disabled(supabase.isLoading)
-                    .padding(.horizontal, 32)
-                    .padding(.top, 20)
-
-                    Spacer().frame(height: 60)
-                }
-            }
-        }
+        )
         .sheet(isPresented: $showReset) {
             ResetPasswordView()
                 .environmentObject(supabase)

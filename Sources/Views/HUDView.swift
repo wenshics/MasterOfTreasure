@@ -29,6 +29,9 @@ struct HUDView: View {
                 if gm.isVanished {
                     vanisherPill
                 }
+                if gm.isToolActive(.speedBoost) {
+                    speedBoostPill
+                }
             }
             .padding(.horizontal, 16)
         }
@@ -36,14 +39,20 @@ struct HUDView: View {
 
     // MARK: - Heart Bar
     private var heartBar: some View {
-        HStack(spacing: 3) {
-            ForEach(0..<gm.maxHealth, id: \.self) { i in
-                Image(systemName: i < gm.health ? "heart.fill" : "heart")
-                    .font(.system(size: 12))
-                    .foregroundColor(i < gm.health ? MOTTheme.heartRed : .gray.opacity(0.5))
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 3) {
+                ForEach(0..<max(gm.maxHealth, gm.health), id: \.self) { i in
+                    Image(systemName: i < gm.health ? "heart.fill" : "heart")
+                        .font(.system(size: 12))
+                        .foregroundColor(i < gm.health ? MOTTheme.heartRed : .gray.opacity(0.5))
+                }
             }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 6)
         }
-        .hudPill()
+        .frame(maxWidth: 180)
+        .background(MOTTheme.hudBg)
+        .cornerRadius(MOTTheme.pill)
     }
 
     // MARK: - Pause Button
@@ -161,14 +170,14 @@ struct HUDView: View {
         HStack(spacing: 6) {
             Text("🍽")
                 .font(.system(size: 13))
-            Text("\(min(gm.todayEatables, 3))/3")
+            Text("\(min(gm.todayEatables, 20))/20")
                 .font(.system(size: 12, weight: .bold, design: .rounded))
-                .foregroundColor(gm.todayEatables >= 3 ? .green : .white)
+                .foregroundColor(gm.todayEatables >= 20 ? .green : .white)
             Text("🥤")
                 .font(.system(size: 13))
-            Text("\(min(gm.todayDrinks, 1))/1")
+            Text("\(min(gm.todayDrinks, 2))/2")
                 .font(.system(size: 12, weight: .bold, design: .rounded))
-                .foregroundColor(gm.todayDrinks >= 1 ? .green : .white)
+                .foregroundColor(gm.todayDrinks >= 2 ? .green : .white)
             if gm.starvationDays > 0 {
                 Text("⚠️\(gm.starvationDays)d")
                     .font(.system(size: 11, weight: .bold))
@@ -188,6 +197,20 @@ struct HUDView: View {
             Text(String(format: "%d:%02d", secs / 60, secs % 60))
                 .font(.system(size: 12, weight: .bold, design: .monospaced))
                 .foregroundColor(Color(hex: "34D399"))
+        }
+        .hudPill()
+    }
+
+    // MARK: - Speed Boost Countdown
+    private var speedBoostPill: some View {
+        let secs = max(0, Int((gm.toolExpiryDates[ToolType.speedBoost.id] ?? .distantPast).timeIntervalSinceNow))
+        return HStack(spacing: 5) {
+            Image(systemName: "hare.fill")
+                .font(.system(size: 11))
+                .foregroundColor(Color(hex: "FCD34D"))
+            Text(String(format: "%d:%02d", secs / 60, secs % 60))
+                .font(.system(size: 12, weight: .bold, design: .monospaced))
+                .foregroundColor(Color(hex: "FCD34D"))
         }
         .hudPill()
     }

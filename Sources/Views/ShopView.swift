@@ -4,6 +4,7 @@ struct ShopView: View {
     @EnvironmentObject var gm: GameManager
     @Environment(\.dismiss) private var dismiss
     @State private var tab: ShopTab = .tools
+    @State private var tick = 0   // incremented every second to refresh countdowns
 
     enum ShopTab: String, CaseIterable { case tools = "Tools", chests = "Chests" }
 
@@ -45,6 +46,9 @@ struct ShopView: View {
                     Button("Done") { dismiss() }.foregroundColor(MOTTheme.gold)
                 }
             }
+            .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in
+                tick += 1   // forces SwiftUI to re-evaluate toolTimeRemaining each second
+            }
         }
     }
 
@@ -76,8 +80,7 @@ struct ShopView: View {
         LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 14) {
             ForEach(ToolType.allCases) { tool in
                 ToolCard(tool: tool,
-                         isOwned: tool == .vanisher ? false : gm.ownedTools.contains(tool.id),
-                         vanisherActive: tool == .vanisher ? gm.isVanished : false,
+                         timeRemaining: gm.toolTimeRemaining(tool),
                          canAfford: gm.gold >= ToolType.cost) {
                     _ = gm.buyTool(tool)
                 }
@@ -139,22 +142,21 @@ struct ShopView: View {
 // MARK: - Tool Card
 struct ToolCard: View {
     let tool: ToolType
-    let isOwned: Bool
-    var vanisherActive: Bool = false
+    let timeRemaining: String?   // nil = not active
     let canAfford: Bool
     let onBuy: () -> Void
 
-    private var highlighted: Bool { isOwned || vanisherActive }
+    private var isActive: Bool { timeRemaining != nil }
 
     var body: some View {
         VStack(spacing: 10) {
             ZStack {
                 RoundedRectangle(cornerRadius: 12)
-                    .fill(highlighted ? MOTTheme.gold.opacity(0.2) : Color.white.opacity(0.07))
+                    .fill(isActive ? Color(hex: "34D399").opacity(0.2) : Color.white.opacity(0.07))
                     .frame(width: 56, height: 56)
                 Image(systemName: tool.icon)
                     .font(.system(size: 26))
-                    .foregroundColor(highlighted ? MOTTheme.gold : .white.opacity(0.7))
+                    .foregroundColor(isActive ? Color(hex: "34D399") : .white.opacity(0.7))
             }
             Text(tool.rawValue)
                 .font(.system(size: 13, weight: .bold, design: .rounded))
@@ -165,17 +167,27 @@ struct ToolCard: View {
                 .foregroundColor(MOTTheme.textSub)
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
-            if vanisherActive {
-                Label("Active", systemImage: "eye.slash.fill")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(Color(hex: "34D399"))
-            } else if isOwned {
-                Label("Owned", systemImage: "checkmark.circle.fill")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(MOTTheme.gold)
+
+            if let remaining = timeRemaining {
+                // Active — show countdown + re-buy to extend
+                VStack(spacing: 6) {
+                    Label(remaining, systemImage: "timer")
+                        .font(.system(size: 12, weight: .bold, design: .monospaced))
+                        .foregroundColor(Color(hex: "34D399"))
+                    Button(action: onBuy) {
+                        Text("+5 min · \(ToolType.cost) 🥇")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundColor(canAfford ? .black : .gray)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(canAfford ? MOTTheme.gold.opacity(0.85) : Color.gray.opacity(0.3))
+                            .cornerRadius(7)
+                    }
+                    .disabled(!canAfford)
+                }
             } else {
                 Button(action: onBuy) {
-                    Text("\(ToolType.cost) 🥇")
+                    Text("\(ToolType.cost) 🥇 · 5 min")
                         .font(.system(size: 13, weight: .bold))
                         .foregroundColor(canAfford ? .black : .gray)
                         .padding(.horizontal, 12)
@@ -192,7 +204,7 @@ struct ToolCard: View {
         .cornerRadius(16)
         .overlay(
             RoundedRectangle(cornerRadius: 16)
-                .stroke(highlighted ? MOTTheme.gold.opacity(0.5) : Color.clear, lineWidth: 1.5)
+                .stroke(isActive ? Color(hex: "34D399").opacity(0.5) : Color.clear, lineWidth: 1.5)
         )
     }
 }
